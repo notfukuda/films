@@ -12,7 +12,7 @@ CHANNEL = "UCdEGNh5ByUKfqlrD4X1YpJA"
 SINCE = datetime.fromisoformat("2026-12-28T19:03:04+00:00")
 ROOT = Path(__file__).resolve().parent.parent
 VIDEO = re.compile(r"[A-Za-z0-9_-]{11}")
-SKIP = re.compile(r"(?<!\w)[#＃]nofilms(?!\w)", re.I)
+SKIP = re.compile(r"[#＃]nofilms(?![a-zA-Z0-9_])", re.I)
 NS = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015",
       "m": "http://search.yahoo.com/mrss/"}
 
@@ -125,7 +125,7 @@ def sync(entries, root=ROOT, now=None, duration=runtime):
         if vid in manual or date < SINCE or date > now:
             continue
         note = entry["note"]
-        note_path = root / "notes" / (vid + ".json")
+        note_path = root / "notes" / ("yt-" + vid + ".json")
         if SKIP.search(entry["title"] + "\n" + note):
             if vid in films:
                 films.pop(vid)

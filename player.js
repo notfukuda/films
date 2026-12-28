@@ -169,7 +169,7 @@
     showLanguage();
     retry.hidden=true;
     prose.textContent='読み込み中…';
-    const url=f.auto?'./notes/'+f.yt+'.json':'./captions.json';
+    const url=f.auto?'./notes/'+f.key+'.json':'./captions.json';
     try {
       if(!sources.has(url))sources.set(url,readJSON(url));
       const all=await sources.get(url);
