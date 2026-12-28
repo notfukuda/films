@@ -38,7 +38,7 @@
     films.push(film);
   }
   const find = key => byKey.get(key);
-  const sum = keys => clock(keys.reduce((n,key) => n+find(key).seconds,0));
+  const sum = keys => keys.some(k=>!find(k).seconds) ? '—' : clock(keys.reduce((n,key) => n+find(key).seconds,0));
   const opening = $('#opening'), library = $('.library'), chooser = $('#choose');
   const input = $('.search input'), genre = $('#genre'), lengthSelect = $('#length');
   const dialog = $('#screen'), stage = $('.stage');
@@ -50,8 +50,11 @@
     return el;
   };
   const span = (p,cls,txt) => make(p,'span',cls,txt);
-  $('#catalog-total').textContent = films.length+' FILMS';
-  $('#filmcount').textContent = films.length+' Films';
+  function updateCounts() {
+    $('#catalog-total').textContent = films.length+' FILMS';
+    $('#filmcount').textContent = films.length+' Films';
+  }
+  updateCounts();
   const pickedList = make($('.editbar'),'div','pickedlist');
   const inBrowser = /^https?:$/.test(location.protocol);
   const supportsPreview = window.matchMedia?.('(hover:hover) and (prefers-reduced-motion:no-preference)');
@@ -83,7 +86,9 @@
   },{rootMargin:'180px 0px'}) : null;
 
   function tile(f,i,hero,portrait) {
-    const button=document.createElement('button');
+    const work=document.createElement('div');
+    work.className='work'+(portrait?' portrait':'');
+    const button=make(work,'button','tile');
     button.type='button'; button.className='tile'+(portrait?' portrait':'');
     button.dataset.film=f.key;
     button.setAttribute('aria-label',f.title+'　'+f.time+(editing?' を選択':' をこのページで再生'));
@@ -115,28 +120,108 @@
     }
     span(frame,'time',f.time);
     const caption=span(button,'caption');
-    span(caption,'title',f.title).lang='en';
-    const tag=span(button,'tag',f.genre);
+    span(caption,'title',f.title).lang=f.auto?'':'en';
+    const details=make(work,'div','details');
+    const tag=span(details,'tag',f.genre);
     if(f.key==='typo') make(tag,'em','','大阪・関西万博 上映');
     if(f.key==='tint')tag.textContent='Beauty / Concept CM';
     button.addEventListener('click',()=>{
       if(editing) pick(f.key);
       else openScreen(button,hero?lead.map(find):matches,i);
     });
-    return button;
+    if(!editing) {
+      const memo=make(details,'button','memo','作品メモ');
+      memo.type='button';
+      memo.setAttribute('aria-haspopup','dialog');
+      memo.setAttribute('aria-label',f.title+' の作品メモを読む');
+      memo.addEventListener('click',()=>openScreen(memo,hero?lead.map(find):matches,i,false,true));
+    }
+    return work;
+  }
+
+  // A memo can be opened without mounting YouTube. Read text only when needed.
+  const panel=$('#notes'), sheet=$('.sheet'), prose=$('.prose'), toggle=$('#toggle-notes');
+  const languages=$('.languages'), retry=$('#retry');
+  const sources=new Map();
+  let memoOnly=false, currentNote=null, preferred='ja', request=0;
+  function showLanguage() {
+    const lang=preferred==='en' && currentNote?.en ? 'en' : 'ja';
+    languages.hidden=!currentNote?.en;
+    languages.querySelectorAll('button').forEach(b=>{
+      b.setAttribute('aria-pressed',String(b.dataset.language===lang));
+    });
+    sheet.scrollTop=0;
+    prose.lang=lang;
+    prose.textContent=currentNote?.[lang]||'';
+  }
+  languages.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    preferred=b.dataset.language; showLanguage();
+  }));
+  function readJSON(url) {
+    return fetch(url,{cache:'no-cache',credentials:'omit'}).then(resp=>{
+      if(!resp.ok)throw new Error('Unavailable');
+      return resp.json();
+    });
+  }
+  async function noteFor(f) {
+    const ticket=++request;
+    currentNote=null;
+    showLanguage();
+    retry.hidden=true;
+    prose.textContent='読み込み中…';
+    const url=f.auto?'./notes/'+f.yt+'.json':'./captions.json';
+    try {
+      if(!sources.has(url))sources.set(url,readJSON(url));
+      const all=await sources.get(url);
+      if(ticket!==request)return;
+      const note=f.auto?all:all[f.yt];
+      if(typeof note?.ja!=='string'||!note.ja.trim())throw new Error('Missing note');
+      currentNote=note;
+      showLanguage();
+    } catch {
+      sources.delete(url);
+      if(ticket!==request)return;
+      prose.textContent=inBrowser?'作品メモを読み込めませんでした。':'作品メモは公開サイトでご覧ください。';
+      retry.hidden=!inBrowser;
+    }
+  }
+  retry.addEventListener('click',()=>noteFor(sequence[position]));
+  function setPanel(on) {
+    panel.hidden=!on;
+    dialog.classList.toggle('reading',memoOnly);
+    dialog.classList.toggle('with-note',on);
+    toggle.textContent=memoOnly?'▶ 再生する':on?'作品メモ −':'作品メモ ＋';
+    if(memoOnly)toggle.removeAttribute('aria-expanded');
+    else toggle.setAttribute('aria-expanded',String(on));
+    if(on)noteFor(sequence[position]);
+    else ++request;
+  }
+  toggle.addEventListener('click',()=>{
+    if(memoOnly) {
+      memoOnly=false;
+      playAt(position,true);
+    } else setPanel(panel.hidden);
+  });
+  function defaultPanel(f) {
+    return (innerWidth>=960 && innerHeight>=560) ||
+      (!f.short && innerHeight>=560 && innerHeight-innerWidth*9/16>=290);
   }
 
   // A new, isolated player is created only for the chosen film and destroyed on close.
-  function playAt(index) {
+  function playAt(index,initial=false) {
     if(index<0 || index>=sequence.length) return;
     position=index;
     const f=sequence[index];
     $('#title').textContent=f.title;
+    $('#title').lang=f.auto?'':'en';
+    dialog.scrollTop=0;
     $('.current').textContent=fmt(index+1)+' / '+fmt(sequence.length);
     $('#before').disabled=index===0;
     $('#after').disabled=index===sequence.length-1;
     dialog.classList.toggle('vertical',f.short);
     stage.replaceChildren();
+    setPanel(memoOnly||(initial?defaultPanel(f):!panel.hidden));
+    if(memoOnly)return;
     if(!inBrowser) {
       const note=make(stage,'p','','このファイルの直接表示ではYouTubeの埋め込みを再生できません。');
       const launch=make(note,'a','','公開版でこの作品を見る');
@@ -153,14 +238,16 @@
     iframe.src=player.href;
     stage.append(iframe);
   }
-  function openScreen(button,items,i,viaLink=false) {
+  function openScreen(button,items,i,viaLink=false,read=false) {
     returnTarget=button;
-    sequence=items;
+    memoOnly=read;
+    sequence=items.slice();
     if(!viaLink)history.pushState({player:true},'',location.href);
     if(!dialog.open)dialog.showModal();
-    playAt(i);
+    playAt(i,true);
   }
   function hideScreen() {
+    ++request;
     stage.replaceChildren();
     if(dialog.open)dialog.close();
     sequence=[];
@@ -171,7 +258,7 @@
     const goBack=history.state?.player===true;
     hideScreen();
     if(goBack) history.back();
-    else if(location.hash.startsWith('#watch=')) history.replaceState(null,'',location.pathname+location.search);
+    else if(/^#(?:watch|note)=/.test(location.hash)) history.replaceState(null,'',location.pathname+location.search);
   }
   dialog.addEventListener('cancel',e=>{e.preventDefault();closeScreen()});
   dialog.addEventListener('click',e=>{if(e.target===dialog)closeScreen()});
@@ -190,7 +277,7 @@
   });
 
   function syncPicks() {
-    for(const button of library.querySelectorAll('button')) {
+    for(const button of library.querySelectorAll('.tile')) {
       const n=picks.indexOf(button.dataset.film);
       button.setAttribute('aria-pressed',String(n!==-1));
       button.querySelector('.check').textContent=n===-1?'＋':fmt(n+1);
@@ -236,7 +323,7 @@
     const search=normalize(input.value),kind=genre.value,limit=Number(lengthSelect.value);
     const filtering=!!(search||kind||limit);
     matches=films.filter(f=>(editing||filtering||!lead.includes(f.key))&&
-      (!search||f.search.includes(search))&&(!kind||kind===f.genre)&&(!limit||f.seconds<=limit));
+      (!search||f.search.includes(search))&&(!kind||kind===f.genre||(kind==='uploads'&&f.auto))&&(!limit||(f.seconds&&f.seconds<=limit)));
     $('#indexname').textContent=filtering?'Results':editing?'Select three':'More films';
     $('.count').textContent='('+fmt(matches.length)+')';
     page=0;
@@ -272,8 +359,9 @@
     opening.replaceChildren(...lead.map((key,i)=>tile(find(key),i,true,shortCount===1&&find(key).short)));
     opening.setAttribute('aria-label','最初の3本　合計 '+sum(lead));
     mode(false);
-    const watch=hash.startsWith('watch=')&&find(hash.slice(6));
-    if(watch)openScreen(null,films,films.indexOf(watch),true);
+    const direct=hash.match(/^(note|watch)=(.+)$/);
+    const watch=direct&&find(direct[2]);
+    if(watch)openScreen(null,films,films.indexOf(watch),true,direct[1]==='note');
   }
   $('#prev').addEventListener('click',()=>{if(page>0){page--;renderPage(true)}});
   $('#next').addEventListener('click',()=>{if((page+1)*pageSize<matches.length){page++;renderPage(true)}});
@@ -300,4 +388,44 @@
   window.addEventListener('hashchange',display);
   if(history.state?.player)history.replaceState(null,'',location.href);
   display();
+  // Manual works render synchronously. The small, independent feed cannot block them.
+  async function includeUploads() {
+    if(!inBrowser || typeof fetch!=='function')return;
+    let data;
+    try {data=await readJSON('./youtube.json');} catch {return;}
+    if(data?.channel!=='UCdEGNh5ByUKfqlrD4X1YpJA'||!Array.isArray(data.items))return;
+    const newFilms=[];
+    for(const row of data.items) {
+      const yt=row?.id;
+      if(typeof yt!=='string'||!/^[\w-]{11}$/.test(yt)||ids.has(yt)||typeof row.title!=='string'||!row.title.trim())continue;
+      const key='yt-'+yt;
+      if(byKey.has(key))continue;
+      const seconds=Number.isSafeInteger(row.seconds)&&row.seconds>0?row.seconds:null;
+      const short=row.short===true;
+      const title=row.title.trim();
+      const genre=short?'Shorts':'YouTube';
+      const date=/^\d{4}-\d{2}-\d{2}T/.test(row.published)?row.published.slice(0,10).replaceAll('-','.'):null;
+      const film={key,yt,title,genre,seconds,time:seconds?clock(seconds):date||genre,short,
+                  auto:true,search:normalize(title+' '+genre+' YouTube 新着 '+(short?'ショート':''))};
+      byKey.set(key,film);ids.add(yt);newFilms.push(film);
+    }
+    if(!newFilms.length)return;
+    films.unshift(...newFilms);
+    updateCounts();
+    $('#genre option[value="uploads"]').hidden=false;
+    if(!dialog.open&&!editing&&/^#(?:cut|watch|note)=.*yt-/.test(location.hash))display();
+    else {
+      const focus=document.activeElement;
+      const key=library.contains(focus)&&focus?.closest('.work')?.querySelector('.tile')?.dataset.film;
+      const wasNote=focus?.classList.contains('memo');
+      const priorPage=page;
+      filter();
+      if(priorPage>0){page=Math.min(priorPage,Math.max(0,Math.ceil(matches.length/pageSize)-1));renderPage();}
+      if(key&&!dialog.open) {
+        const target=library.querySelector('[data-film="'+key+'"]');
+        (wasNote?target?.closest('.work')?.querySelector('.memo'):target)?.focus({preventScroll:true});
+      }
+    }
+  }
+  includeUploads();
 })();

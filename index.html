@@ -14,9 +14,9 @@
 <meta property="og:url" content="https://notfukuda.com/films/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%237a0d2c'/%3E%3Cpath d='M14 10L30 20 14 30Z' fill='white'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="./films.css">
+<link rel="stylesheet" href="./films.css?v=notes1">
 <script defer src="./films.js"></script>
-<script defer src="./player.js"></script>
+<script defer src="./player.js?v=notes1"></script>
 </head>
 <body>
 <main>
@@ -41,7 +41,7 @@
     <div class="choose"><button type="button" id="choose">＋　3本を選ぶ</button></div>
     <div class="filters">
       <label class="search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><input type="search" placeholder="作品を検索" aria-label="作品名やキーワードで検索" autocomplete="off"></label>
-      <select id="genre" aria-label="ジャンル"><option value="">全ジャンル</option><option>Fashion</option><option>Beauty</option><option>Animation</option><option>Cinema</option><option>Music</option><option>Motion</option></select>
+      <select id="genre" aria-label="ジャンル"><option value="">全ジャンル</option><option>Fashion</option><option>Beauty</option><option>Animation</option><option>Cinema</option><option>Music</option><option>Motion</option><option value="uploads" hidden>YouTube新着</option></select>
       <select id="length" aria-label="作品の長さ"><option value="0">すべての尺</option><option value="30">30秒以内</option><option value="60">1分以内</option><option value="120">2分以内</option></select>
     </div>
   </div>
@@ -54,10 +54,26 @@
 </main>
 <dialog id="screen" aria-labelledby="title">
  <div class="cinema">
-  <div class="head"><span class="current"></span><h2 id="title" lang="en"></h2><button type="button" class="close" aria-label="再生を閉じる" autofocus>×</button></div>
-  <div class="stage"></div>
+  <div class="head"><span class="current"></span><h2 id="title" lang="en"></h2><button type="button" class="close" aria-label="作品を閉じる" autofocus>×</button></div>
+  <div class="watch">
+   <div class="stage"></div>
+   <div id="notes" hidden>
+    <section class="sheet" aria-label="作品メモ" tabindex="0">
+     <div class="notes-head">
+      <h3 lang="en">Film notes</h3>
+      <div class="languages" role="group" aria-label="作品メモの言語" hidden>
+       <button type="button" lang="ja" data-language="ja" aria-pressed="true">日本語</button>
+       <button type="button" lang="en" data-language="en" aria-pressed="false">EN</button>
+      </div>
+     </div>
+     <div class="prose" aria-live="polite"></div>
+     <button type="button" id="retry" hidden>もう一度読み込む</button>
+    </section>
+   </div>
+  </div>
   <div class="controls">
    <button type="button" id="before" aria-label="前の動画">← 前の作品</button>
+   <button type="button" id="toggle-notes" aria-controls="notes">作品メモ ＋</button>
    <button type="button" id="after" aria-label="次の動画">次の作品 →</button>
   </div>
  </div>
