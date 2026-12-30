@@ -1,6 +1,7 @@
 """Public YouTube Atom -> static Films metadata. Python standard library only."""
 from datetime import datetime, timezone
 import html.parser
+from http.client import HTTPException
 import json
 from pathlib import Path
 import re
@@ -66,14 +67,18 @@ def parse(data):
 
 
 def fetch_feed():
-    for i, prefix in enumerate(("feeds", "xml/feeds", "feeds")):
+    # The hourly schedule can be delayed. Allow a short outage to clear within
+    # the current run, leaving time for metadata and publication under 8 minutes.
+    tries = [(0, "feeds"), (12, "xml/feeds"), (30, "feeds"), (60, "feeds")]
+    for i, (delay, prefix) in enumerate(tries, 1):
+        if delay:
+            time.sleep(delay)
         try:
             return parse(get(f"https://www.youtube.com/{prefix}/videos.xml?channel_id={CHANNEL}", 2_000_000))
-        except (OSError, ET.ParseError, ValueError) as exc:
-            if i == 2:
+        except (OSError, HTTPException, ET.ParseError, ValueError) as exc:
+            if i == len(tries):
                 raise
-            print(f"Feed attempt {i + 1}: {str(exc)[:110]}")
-            time.sleep(4 * (i + 1))
+            print(f"Feed attempt {i}: {str(exc)[:110]}", flush=True)
 
 
 class Timing(html.parser.HTMLParser):
@@ -94,7 +99,7 @@ def runtime(vid):
         page = Timing()
         page.feed(get("https://www.youtube.com/watch?v=" + vid, 6_000_000).decode("utf8", "replace"))
         return page.seconds
-    except (OSError, ValueError):
+    except (OSError, HTTPException, ValueError):
         return None
 
 
