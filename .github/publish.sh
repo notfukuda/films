@@ -9,9 +9,13 @@ if ! git diff --cached --quiet; then
   git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
   git commit -m "Sync public YouTube films and notes"
   git push origin HEAD:main
-elif [ "$(git log -1 --format=%s)" != "Sync public YouTube films and notes" ]; then
-  echo 'No new films or changed notes.'
-  exit 0
+else
+  # A check can follow a sync in the same run. If that publish failed,
+  # the report is now HEAD and the new film still needs a Pages build.
+  case "$(git log -1 --format=%s)" in
+    "Sync public YouTube films and notes"|"Record the monthly film index and caption check") ;;
+    *) echo 'No new films or changed notes.'; exit 0 ;;
+  esac
 fi
 # Pushes with GITHUB_TOKEN do not trigger a branch-based Pages build.
 # Check again on subsequent runs if a previous request or deploy failed.
